@@ -125,16 +125,13 @@ def drawMPL(res): #draw matplotlib spline
 def calcPts(res):
     global car, mar
     car = []
-    newPoses = []
-    returnPoses = []
+    mar = []
     point1 = point()
     point2 = point()
-    point1_rt = point() #higher defintion #??
-    point2_rt = point()
     for i in range(len(xpoints)-1):
-        t = 0
-        while t < 1:
-            t += 0.1
+        #only sample the shared waypoint once
+        for j in range(0 if i == 0 else 1, res + 1):
+            t = j / res
             point1.x = xpoints[i]
             point2.x = xpoints[i+1]
             point1.y = ypoints[i]
@@ -152,55 +149,43 @@ def calcPts(res):
             yFirstDer = findYDer(point1, point2, t, 1)
             ySecondDer = findYDer(point1, point2, t, 2)
             
-            # a = util.ar_times(xFirstDer, ySecondDer)
-            # b = util.ar_times(yFirstDer, xSecondDer)
-            # c = util.ar_power_const(xFirstDer, 2.0)
-            # d = util.ar_power_const(yFirstDer, 2.0)
-            # e = util.ar_minus(a, b)
-            # f = util.ar_power_const(util.ar_add(d, e), 1.5)
-            # print(kappa)
-            
-            kappa = (xFirstDer * ySecondDer - yFirstDer * xSecondDer) / (xFirstDer ** 2.0 + yFirstDer ** 2.0) ** 0.5
+            length = math.hypot(xFirstDer, yFirstDer)
+            if length == 0:
+                #a handle can be dragged onto its waypoint
+                mar.append(None)
+                car.append(0.0)
+                continue
 
-            print(kappa)
-        # kappa = util.ar_divide(e, f)
+            kappa = (xFirstDer * ySecondDer - yFirstDer * xSecondDer) / length**3
+            #swapping the axes also reverses the direction of a turn
+            if config.flipXY:
+                kappa = -kappa
+                heading = math.atan2(xFirstDer, yFirstDer)
+            else:
+                heading = math.atan2(yFirstDer, xFirstDer)
+            mar.append(math.degrees(heading))
             car.append(kappa)
-    # print("\n\n\n\n\n hhHhHh")
-    
-    for i in range(len(xar) - 1):
-        point1_rt.x = xar[i+1] - xar[i] 
-        point1_rt.y = yar[i+1] - yar[i]
-        
-        # print(point1_rt.x, point1_rt.y)  
-        
-        #a = (y1 - y2) / ((x1 - x2) ** 2.0 + (y1 - y2) ** 2.0) ** 0.5  
-                
-        a = math.atan2(point1_rt.x, point1_rt.y)
-        
-        # print(a)
-        # print(math.degrees(a))
-        mar.append(math.degrees(a))
-            
-    newPoses = util.arToPos(xar, yar)
-    for pos in newPoses:
-        returnPoses.append(pos)
-            
+
+    returnPoses = util.arToPos(xar, yar)
+    for i in range(len(mar)):
+        if mar[i] is None:
+            start = max(i-1, 0)
+            end = min(i+1, len(mar)-1)
+            dx = xar[end] - xar[start]
+            dy = yar[end] - yar[start]
+            mar[i] = math.degrees(math.atan2(dx, dy) if config.flipXY else math.atan2(dy, dx))
     clearAll()
     return returnPoses
 
 def writeToTxt(vel = False):
     global calcPtsAr
     origin_u = []
-    txt = open('../Robot/src/path_o.cpp', 'w')
-    n = 0
-    if vel == False:
+    if not vel:
         calcPtsAr = calcPts(50)
-        for pos in calcPtsAr:
-            entry = str(pos[0]) + " " + str(pos[1]) + " " + str(car[n]) + "\n"
-            txt.write(entry)
-            n += 1
-            
-    elif vel == True:
+        return
+
+    with open('../Robot/src/path_o.cpp', 'w') as txt:
+        n = 0
         txt.write('#include "main.h" \n#include <vector> \nstd::vector<std::vector<double>> path = { \n')
         origin_u = calcPtsAr[0]
         for pos in calcPtsAr:
@@ -213,7 +198,6 @@ def writeToTxt(vel = False):
                 hold[0] = adj_pos[1]
                 hold[1] = adj_pos[0]
                 adj_pos = (hold[0], hold[1])
-            print(len(mar), len(car), len(calcPtsAr))
             entry = "{" + str(adj_pos[0]) + ", " + str(adj_pos[1]) + ", " + str(mar[n]) + ", " + str(v_global[n]) + ", " + str(omega_global[n]) + "},\n"
             # print(entry)
             txt.write(entry)
@@ -224,467 +208,114 @@ def writeToTxt(vel = False):
     #         entry = str(pos[0]) + " " + str(pos[1]) + " " + str(car[n]) + " " + str(v_global[n]) + " " + str(omega_global[n]) + "\n"
     #         txt.write(entry)
     #         n += 1
-    txt.close()
-    
-# def calcVelocities():
-    
-#     v = 0.0
-#     omega = 0.0 
-#     #angular vel
-#     #tangential vel
-    
-#     v_max = 100;
-#     a_t_max = 20;
-#     a_omega_max = 20;
-#     omega_max = 100;
-#     f_max = 3
-#     #consts
-    
-#     txt = open('paths/path.txt', 'r')
-#     read = txt.readlines()
-    
-#     pts = []
-#     vel = []
-    
-#     for line in read:
-#         linecoords = line.split()
-#         for i in range(2):
-#             linecoords[i] = float(linecoords[i])
-#         pts.append(linecoords)
-        
-#     vel = [None] * len(pts)
-    
-#     #parse data from path 
-    
-#     print(pts)
-    
-#     dt = v_i = ds = a_t = c_i = 0
-    
-#     #dt = delta t, v_t is velocity (tangential) at i, ds is delta s (arc length), a_t is tangential accel, c_i is curvature at i
-    
-#     startv = 0
-#     endv = 0
-    
-#     vel[0] = startv
-    
-#     arcl_i = 0
-    
-#     for i in range(1, len(pts) - 1):
-#         c_i = pts[i][2]
-        
-#         vel_t_max = (vel[i-1]**2.0 + 2*ds*a_t_max)
-        
-#         dt = (2 * util.distance((pts[i][0], pts[i][1]), (pts[i-1][0], pts[i-1][1]))) / (vel[i] + vel[i-1])
-        
-        
-#         v_max_omega = 0.0;
-        
-#         v_max_omega = omega_max / abs(c_i)
-        
-#         v_min_a_t = v[i-1] - a_t_max * dt
-#         v_max_a_t = v[i-1] + a_t_max * dt
-        
-#         v_hat = (2 * ds * a_omega_max) / c_i * v[i-1]
 
-def calcVelocities(v_start: float, v_end: float, omega_start: float, omega_end: float) -> tuple[float, float]:
+
+def calcVelocities(v_start, v_end, omega_start, omega_end):
     global v_global, omega_global
-    
-    #CONSTS
-    a_rad_max = 3 * 2 * 100 * 100 * math.pi; 
-    a_tan_max = 2971.8; #cms^-2
-    v_max = 6000;
-    omega_max = 6 * 2 * math.pi * 100 * 100
-    
-    txt = open('../Robot/src/path_o.cpp', 'r')
-    read = txt.readlines()
-    
-    pts = []
-    c = [] #curvatures
-    
-    for line in read:
-        linecoords = line.split()
-        for i in range(3):
-            linecoords[i] = float(linecoords[i])
-        pts.append(linecoords)
-        
-    for x in pts:
-        c.append(x[2])
-    
-    omega = [None] * len(pts) #omegalul
-    v = [None] * len(pts) #velocities
-    
-    # plotPointsWithT(c)
-        
-    v[0] = v_start #set first vel to userinput start value
-    v[len(pts) - 1] = v_end #and same here but for end
-    omega[0] = omega_start
-    omega[len(pts) - 1] = omega_end 
+    if len(calcPtsAr) < 2:
+        return
 
-    t = 0
-    d = 0
-    A = a_tan_max ** 2 # max tangential accel ^ 2 just for naming
-    B = a_rad_max ** 2 # max radial accel ^ 2 just for naming
-    
-    c = util.ar_divide_const(c, 1)
-    
-    for i in range(len(pts) - 1):
-    
-        
-        #just for naming, _i means current point, _ii means i+1 or next pt
-        
-        v_i = v_ii = c_i = 0
-        
-        v_i = v[i]
-        c_i = c[i]
-        
-        dt = ds = 0
-        
-        pt_i = pts[i]
-        pt_ii = pts[i+1]
-        
-        ds = util.distance(pt_i, pt_ii)
-        
-        # v_ii = (B * v[0] + (A * (B ** 2.0) * (t ** 2.0) - A * B * (((v_i ** 2.0) * c_i) ** 2.0)) ** 0.5) / B
-        
-        v_ii = (v_i ** 2 + 2 * a_tan_max * ds) ** 0.5
-        
-        # print(v_ii)
-        a_tan = a_rad = 0
-        
-        dt = (2 * ds) / (v_i + v_ii)
-        
-        # print(dt)
-        
-        #-------------------------------------------------------------------
-        
-        c_ii = c[i+1]
-        
-        # print(v_ii, ds)
-        
-        if abs(c_ii) == 0:
-            c_ii += 0.00001
-        v_max_omega = omega_max / abs(c_ii)
-        
-        # print(v_max_omega)
-        
-        v_ii = min(v_ii, v_max_omega)
-        
-        omega_ii = 0
-        omega_i = omega[i]
-
-        v_1 = (1 / (2 * c_ii)) * ((c_ii - c_i) * v_i + ((c_i + c_ii) ** 2.0 * v_i ** 2.0 + 8 * c_ii * ds * a_rad_max ** 0.5)) #huh
-        v_2 = (1 / (2 * c_ii)) * ((c_ii - c_i) * v_i - ((c_i + c_ii) ** 2.0 * v_i ** 2.0 + 8 * c_ii * ds * a_rad_max ** 0.5))
-
-        # print(v_1, v_2)
-        v_star_1 = (1 / (2 * c_ii)) * ((c_ii - c_i) * v_i + ((c_i + c_ii) ** 2.0 * v_i ** 2.0 - 8 * c_ii * ds * a_rad_max ** 0.5))
-        v_star_2 = (1 / (2 * c_ii)) * ((c_ii - c_i) * v_i - ((c_i + c_ii) ** 2.0 * v_i ** 2.0 - 8 * c_ii * ds * a_rad_max ** 0.5)) #bruh 
-
-        # v_1 = (1 / (2 * c_ii)) * ((c_ii - c_i) * omega_i + ((c_i + c_ii) ** 2.0 * omega_i ** 2.0 + 8 * c_ii * ds * a_rad_max ** 0.5)) #huh
-        # v_2 = (1 / (2 * c_ii)) * ((c_ii - c_i) * omega_i - ((c_i + c_ii) ** 2.0 * omega_i ** 2.0 + 8 * c_ii * ds * a_rad_max ** 0.5))
-            
-        # v_star_1 = (1 / (2 * c_ii)) * ((c_ii - c_i) * omega_i + ((c_i + c_ii) ** 2.0 * omega_i ** 2.0 - 8 * c_ii * ds * a_rad_max ** 0.5))
-        # v_star_2 = (1 / (2 * c_ii)) * ((c_ii - c_i) * omega_i - ((c_i + c_ii) ** 2.0 * omega_i ** 2.0 - 8 * c_ii * ds * a_rad_max ** 0.5)) #bruh \
-
-        # print(v_star_1, v_star_2)
-
-        if c_ii > 0:
-            print("yo")
-            if (c_ii + c_i) ** 2 * v_i ** 2 - 8 * c_ii * a_rad_max * ds < 0:
-                omega_ii = constrainRange(omega_ii, v_2, v_1)
-            elif (c_ii + c_i) ** 2 * v_i ** 2 - 8 * c_ii * a_rad_max * ds >= 0:
-                max_v = max(v_star_2, v_1)
-                min_v = min(v_2, v_star_1)
-                omega_ii = constrainRange(omega_ii, min_v, max_v)
-                
-        elif c_ii < 0:
-            print("smh")
-            if (c_ii + c_i) ** 2 * v_i ** 2 + 8 * c_ii * a_rad_max * ds < 0:
-                omega_ii = constrainRange(omega_ii, v_star_1, v_star_2)
-            elif (c_ii + c_i) ** 2 * v_i ** 2 + 8 * c_ii * a_rad_max * ds >= 0:
-                max_v = max(v_1, v_star_2)
-                min_v = min(v_star_1, v_2)
-                omega_ii = constrainRange(omega_ii, min_v, max_v)
-
-        elif c_ii == 0:
-            print("pog")
-            v_hat_1 = -((2 * ds * a_rad_max) / (c_i * v_i)) - v_i
-            v_hat_2 = ((2 * ds * a_rad_max) / (c_i * v_i)) - v_i
-            if c_i > 0:
-                omega_ii = constrainRange(omega_ii, v_hat_1, v_hat_2)
-            elif c_i > 0:
-                omega_ii = constrainRange(omega_ii, v_hat_2, v_hat_1)
-            else:
-                pass; #v_ii can be any real number when explicitly bounded by a_rad
-
-        omega[i+1] = omega_ii
-        
-        # print(omega)
-        # print(v_ii)
-        
-        # print(omega_ii)
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        #-------------------------------------------------------------------
-        
-        
-        t += dt
-        d += ds
-        v[i+1] = v_ii
-        
-        
-        
-    v = correctPlotBackwards(pts, v, c, a_tan_max, a_rad_max, v_max, v_start, v_end)
-    omega = correctRad(omega, timeToAr(pts, v), omega_max, a_rad_max, omega_start, omega_end)
-    fixTimePlot(pts, v, c, omega)
-    
-    
-    # print(d)
-    # print(v)
-    
-    # plotPointsWithT(v)
-        
-    #plt.show()
-    
-    v_global = v
-    omega_global = omega
-    
+    v_global, omega_global = calcProfile(calcPtsAr, car, v_start, v_end, omega_start, omega_end)
+    fixTimePlot(calcPtsAr, v_global, car, omega_global)
     writeToTxt(True)
-    
 
 
+def calcProfile(pts, c, v_start=0, v_end=0, omega_start=0, omega_end=0):
+    v_max = 6000 #cm/s
+    a_tan_max = 2971.8 #cm/s^2
+    omega_max = 6 * 2 * math.pi #rad/s
+    a_rad_max = 3 * 2 * math.pi #rad/s^2
 
-def plotPointsWithT(x): #this is garbage so probably don't use it
-    t = 0
-    plt.figure(figsize=(10, 10))
-    for i in range(len(x)):
-        plt.plot(t, x[i], '.b', markersize = 6.0)
-        t += 0.1
-        
-    plt.show()
-    
-def correctPlotBackwards(pts, v, c, a_tan_max, a_rad_max, v_max, start, end):
-    v[len(v) - 1] = end
-    v[0] = start
-    v_i = v_ii = c_i = 0
-    # print(v)
-    for i in range((len(v) - 1), 0, -1):
-        v_i = v[i]
-        v_ii_a = v[i-1]
-        c_i = c[i]
-        
-        dt = ds = 0
-        
-        pt_i = pts[i]
-        pt_ii = pts[i-1]
-        
-        ds = util.distance(pt_i, pt_ii)    
-        
-        v_ii = (v_i ** 2 + 2 * a_tan_max * ds) ** 0.5
-        
-        v_ii = min(v_ii_a, v_ii)
-        v_ii = min(v_max, v_ii)
-        
-        # print(v_ii)
-        
-        v[i-1] = v_ii
-        
-    # print(v)
-    
-    for i in range(0, (len(v) - 1), 1):
-        v_i = v[i]
-        
-        # print(v)
-        
-        # print(v[i])
-        
-        v_ii_a = v[i+1]
-        c_i = c[i]
-        
-        dt = ds = 0
-        
-        pt_i = pts[i]
-        pt_ii = pts[i+1]
-        
-        ds = util.distance(pt_i, pt_ii)  
-        
-        # print(v_i)
-        
-        v_ii = (v_i ** 2 + 2 * a_tan_max * ds) ** 0.5
-        
-        v_ii = min(v_ii_a, v_ii)
-        
-        # print(v_ii)
-        
-        v[i+1] = v_ii
-        
-    return v
+    ds = []
+    for i in range(len(pts)-1):
+        dist = util.distance(pts[i], pts[i+1])
+        if dist == 0:
+            raise ValueError("Two consecutive samples have the same position")
+        ds.append(dist)
 
-def correctRad(omega, t, omega_max, a_rad_max, omega_start, omega_end):
-    omega[0] = omega_start
-    omega[len(omega) - 1] = omega_end 
-    for i in range(len(omega)- 1):
-        
-        dt = t[i+1] - t[i]
-        
-        omega_i = omega[i]
-        omega_ii_a = omega[i+1]
-        omega_ii = omega_i + a_rad_max * dt
-        omega_ii = min(omega_ii, omega_max)
-        omega_ii = min(omega_ii, omega_ii_a)
-        
-        omega[i+1] = omega_ii
-        
-    for i in range(len(omega)- 1, 0, -1):
-        
-        dt = t[i] - t[i-1]
-        
-        omega_i = omega[i]
-        omega_ii_a = omega[i-1]
-        omega_ii = omega_i + a_rad_max * dt
+    #omega = v * curvature, so tighter turns limit how fast we can drive
+    v = []
+    for kappa in c:
+        if kappa == 0:
+            v.append(v_max)
+        else:
+            v.append(min(v_max, omega_max / abs(kappa)))
 
-        omega_ii = min(omega_ii, omega_ii_a)
-        
-        omega[i-1] = omega_ii
-    
-    
-    return omega
-    # for curv in c:
-    #     omega.append(curv)
-    
-    # omega[0] = start
-    # omega[len(omega) - 1] = end
-    
-    # print(omega)
-        
-    # for i in range((len(omega) - 1)):
-    #     print(i)
-    #     omega_i = omega[i]
-    #     c_i = c[i]
-    #     c_ii = c[i+1]
-    #     omega_ii = omega_i + a_rad_max
-        
-        
-    #     print(omega_ii)
-        
-    #     omega_ii = min(omega_ii, c_ii)
-    #     omega_ii = min(omega_ii, omega_max)
-        
-    #     print(-omega_max)
-    #     omega_ii = max(omega_ii, -omega_max)
-        
-    #     omega[i+1] = omega_ii
-        
-    # for i in range((len(omega) - 1), 0, -1):
-    #     omega_i = omega[i]
-    #     c_ii = c[i-1]
-    #     omega_ii_a = omega[i-1]
-    #     omega_ii = omega_i + a_rad_max
-        
-    #     omega_ii = min(omega_ii_a, c_ii)
-    #     omega_ii = min(omega_ii, omega_max)
-    #     omega_ii = max(omega_ii, -omega_max)
-        
-    #     omega[i-1] = omega_ii
-    
-    return omega
-        
-    
-def min(a: float, b: float) -> float:
-    if a > b:
-        return b
-    elif b > a:
-        return a
-    elif a == b:
-        return a
+    if not (0 <= v_start <= v[0] and 0 <= v_end <= v[-1]):
+        raise ValueError("Start or end speed exceeds the path limits")
+    if not (math.isclose(v_start*c[0], omega_start, abs_tol=1e-9) and
+            math.isclose(v_end*c[-1], omega_end, abs_tol=1e-9)):
+        raise ValueError("Endpoint angular velocities must match speed times curvature")
+    v[0] = v_start
+    v[-1] = v_end
+
+    #slowing down for a turn can change how early we have to brake
+    for count in range(2*len(pts)):
+        for i in range(len(ds)):
+            v[i+1] = min(v[i+1], math.sqrt(v[i]**2 + 2*a_tan_max*ds[i]))
+        for i in range(len(ds)-1, -1, -1):
+            v[i] = min(v[i], math.sqrt(v[i+1]**2 + 2*a_tan_max*ds[i]))
+
+        changed = False
+        for i in range(len(ds)):
+            #dt = 2*ds / (v1 + v2)
+            w1 = v[i] * c[i]
+            w2 = v[i+1] * c[i+1]
+            alpha = abs(w2 - w1) * (v[i] + v[i+1]) / (2*ds[i])
+            if alpha <= a_rad_max * (1 + 1e-10):
+                continue
+
+            changed = True
+            if w1 * w2 < 0:
+                #when the turn changes direction both speeds contribute
+                scale = math.sqrt(a_rad_max / alpha)
+                v[i] *= scale
+                v[i+1] *= scale
+            else:
+                #reduce just the faster turn until the change in omega fits
+                a, b = i, i+1
+                if abs(w1) > abs(w2):
+                    a, b = b, a
+                low = abs(v[a]*c[a] / c[b])
+                high = v[b]
+                for j in range(40):
+                    mid = (low + high) / 2
+                    dt = 2 * ds[i] / (v[a] + mid)
+                    if abs(mid*c[b] - v[a]*c[a]) > a_rad_max * dt:
+                        high = mid
+                    else:
+                        low = mid
+                v[b] = low
+        if not changed:
+            break
     else:
-        print("it didnt work lmao")
-        
-def max(a: float, b:float) -> float:
-    if a > b:
-        return a
-    elif b > a:
-        return b
-    elif a == b:
-        return a
-    else:
-        print("it didnt work lmao")
-        
-def constrainRange(x, min: float, max: float) -> float:
-    if min <= x <= max:
-        return max
-    elif x < min:
-        return min
-    else:
-        return max
+        raise ValueError("Could not satisfy the acceleration limits")
+
+    if not math.isclose(v[0], v_start) or not math.isclose(v[-1], v_end):
+        raise ValueError("Could not maintain the requested endpoint speeds")
+
+    omega = []
+    for i in range(len(v)):
+        omega.append(v[i] * c[i])
+    return v, omega
 
 
 def timeToAr(pts, v):
-    t_ar = []
-    t = 0
-    for i in range(len(pts) - 1):
-        
-        v_i = v_ii = 0
-        
-        v_i = v[i]
-        v_ii = v[i+1]
-        
-        dt = ds = 0
-        
-        pt_i = pts[i]
-        pt_ii = pts[i+1]
-        
-        ds = util.distance(pt_i, pt_ii)
-        
-        dt = (2 * ds) / (v_i + v_ii)
-        # print(dt)
-        
-        t += dt
-        
-        t_ar.append(t)
-    t += dt
-    t_ar.append(t)
+    t_ar = [0.0]
+    for i in range(len(pts)-1):
+        ds = util.distance(pts[i], pts[i+1])
+        dt = 2 * ds / (v[i] + v[i+1])
+        t_ar.append(t_ar[-1] + dt)
     return t_ar
-    
+
+
 def fixTimePlot(pts, v, c, o):
     t_ar = timeToAr(pts, v)
         
-    # print(t_ar)
-    
-    fig, (ax1, ax2, ax3) = plt.subplots(3)
-    
-    ax1.set_title("linear velocity over time")
-    ax1.set_xlabel("t")
-    ax1.set_ylabel("v")
-    ax2.set_title("angular velocity over time")
-    ax2.set_xlabel("t")
-    ax2.set_ylabel("omega")
-    ax3.set_title("curvature over time")
-    ax3.set_xlabel("t")
-    ax3.set_ylabel("kappa")
-
-    ax1.plot(t_ar, v, ".k", linewidth = 2)
-    ax2.plot(t_ar, o, ".b", linewidth = 2)
-    ax3.plot(t_ar, c, ".m", linewidth = 2)
-    
-
-    
-    
+    fig, axes = plt.subplots(3, sharex=True, figsize=(8, 7), layout="constrained")
+    for ax, data, label in zip(axes, [v, o, c], ["Speed (cm/s)", "Angular velocity (rad/s)", "Curvature (1/cm)"]):
+        ax.plot(t_ar, data, ".-", markersize=3)
+        ax.set_ylabel(label)
+        ax.grid(alpha=0.25)
+    axes[2].set_xlabel("Time (s)")
     plt.show()
-    
-    
-    return t
